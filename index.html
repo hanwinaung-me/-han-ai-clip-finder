@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAN AI CLIP FINDER</title>
+<style>
+:root{color-scheme:dark;--bg:#090b12;--panel:#141927;--line:#283149;--muted:#a8b1c7;--accent:#9b8cff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#090b12,#15152a);color:#f4f5fb;font-family:system-ui,"Noto Sans Myanmar",sans-serif}
+main{max-width:850px;margin:0 auto;padding:24px 16px 60px}.brand{text-align:center;padding:28px 0}.brand h1{letter-spacing:2px;margin:0;font-size:30px}.brand p{color:var(--muted);margin:8px 0}
+.card{background:rgba(20,25,39,.96);border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0;box-shadow:0 12px 36px #0004}
+label{display:block;font-weight:650;margin:12px 0 8px}input[type=url],input[type=number]{width:100%;background:#0b1020;border:1px solid var(--line);border-radius:10px;padding:14px;color:white;font-size:15px}
+button{border:0;border-radius:11px;background:linear-gradient(90deg,#7665e8,#a16de8);color:white;padding:14px 18px;font-weight:750;font-size:16px;width:100%;margin-top:14px}
+button:disabled{opacity:.5}.muted{color:var(--muted);font-size:13px;line-height:1.6}.check{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:#d9deeb;margin-top:15px}.check input{margin-top:4px}
+#status{white-space:pre-wrap;color:#d6d9e8;margin-top:14px}.clip{border:1px solid var(--line);border-radius:13px;padding:14px;margin:12px 0;background:#0e1422}.clip h3{margin:0 0 8px}.clip a{display:inline-block;color:#c5baff;margin-top:10px}.tag{color:#b9abff;font-size:12px}
+.notice{background:#2b2115;border:1px solid #72562b;padding:12px;border-radius:10px;color:#f2d8a5;font-size:13px;line-height:1.6}
+</style>
+</head>
+<body><main>
+<header class="brand"><h1>HAN AI CLIP FINDER</h1><p>MYANMAR AI RECAP STUDIO</p></header>
+<section class="card">
+<h2>Video Link ထည့်ရန်</h2>
+<div class="notice">ဤ Version သည် ကိုယ်ပိုင် သို့မဟုတ် အသုံးပြုခွင့်ရထားသော direct video file URL ကိုသာ လက်ခံသည်။ YouTube watch link ကို တိုက်ရိုက် download မလုပ်ပါ။</div>
+<label for="url">Direct video URL</label>
+<input id="url" type="url" placeholder="https://example.com/my-authorized-video.mp4">
+<label for="maxclips">အများဆုံး ရွေးချယ်မည့် Clip (AI က လိုအပ်သလောက်သာ ထုတ်မည်)</label>
+<input id="maxclips" type="number" min="1" max="20" value="12">
+<label class="check"><input id="rights" type="checkbox"><span>ဤဗီဒီယိုကို အသုံးပြုရန်/ပြုပြင်ရန် ကျွန်ုပ်တွင် မူပိုင်ခွင့် သို့မဟုတ် ခွင့်ပြုချက်ရှိကြောင်း အတည်ပြုပါသည်။</span></label>
+<button id="go">AI RECAP စတင်မည်</button>
+<div id="status"></div>
+</section>
+<section class="card"><h2>ထုတ်ပြီးသော Clip များ</h2><div id="results" class="muted">ရလဒ်မရှိသေးပါ။</div></section>
+<p class="muted">မှတ်ချက်: AI ပြန်ရေးခြင်း၊ voiceover ထည့်ခြင်းသည် copyright clearance သို့မဟုတ် YouTube monetization ကို အာမမခံပါ။</p>
+</main>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const base=(window.HAN_CONFIG?.API_BASE||"").replace(/\/$/,"");
+$("go").onclick=async()=>{
+  const url=$("url").value.trim(), rights=$("rights").checked, maxClips=Number($("maxclips").value||12);
+  if(!base||base.includes("REPLACE-")){ $("status").textContent="config.js ထဲတွင် Cloudflare Worker URL ထည့်ပါ။";return;}
+  if(!url){$("status").textContent="Video URL ထည့်ပါ။";return;}
+  try{const u=new URL(url);if(!["https:"].includes(u.protocol))throw Error("HTTPS URL သာ လက်ခံသည်။");}catch(e){$("status").textContent="မှန်ကန်သော HTTPS URL ထည့်ပါ။";return;}
+  if(!rights){$("status").textContent="အသုံးပြုခွင့်ရှိကြောင်း အတည်ပြုရန် checkbox ကိုရွေးပါ။";return;}
+  $("go").disabled=true;$("status").textContent="Job စတင်နေသည်...";$("results").textContent="";
+  try{
+    const r=await fetch(base+"/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video_url:url,max_clips:maxClips,rights_confirmed:true})});
+    const d=await r.json();if(!r.ok)throw Error(d.error||"Job စတင်မရပါ");
+    $("status").textContent="Job ID: "+d.job_id+"\nProcessing စတင်ပါပြီ။ ဒီစာမျက်နှာကို ဖွင့်ထားပါ။";
+    let done=false;
+    while(!done){
+      await new Promise(res=>setTimeout(res,12000));
+      const s=await fetch(base+"/api/jobs/"+encodeURIComponent(d.job_id));const j=await s.json();
+      if(!s.ok)throw Error(j.error||"Status မရပါ");
+      $("status").textContent="အခြေအနေ: "+j.status+"\n"+(j.message||"လုပ်ဆောင်နေသည်...");
+      if(j.status==="completed"){done=true;render(j.clips||[]);}
+      if(j.status==="failed"){done=true;throw Error(j.error||"Processing မအောင်မြင်ပါ");}
+    }
+  }catch(e){$("status").textContent="အမှား: "+e.message;}
+  finally{$("go").disabled=false;}
+};
+function render(clips){
+ if(!clips.length){$("results").textContent="AI က ထုတ်ပေးနိုင်တဲ့ Clip မတွေ့ပါ။";return;}
+ $("results").innerHTML="";
+ clips.forEach((c,i)=>{
+   const d=document.createElement("div");d.className="clip";
+   const h=document.createElement("h3");h.textContent="Clip "+(i+1)+" — "+(c.title||"Recap");
+   const p=document.createElement("p");p.className="muted";p.textContent=(c.start||"")+" – "+(c.end||"")+"\n"+(c.reason||"");
+   const a=document.createElement("a");a.href=c.download_url;a.textContent="Download MP4";a.download="";
+   d.append(h,p,a);$("results").append(d);
+ });
+}
+</script></body></html>
